@@ -1,0 +1,792 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <ctype.h>
+#define TAMANO_TABLERO 8
+
+// VARIABLES GLOBALES
+char tablero[TAMANO_TABLERO][TAMANO_TABLERO] = { // Tablero de juego
+	{'T', 'C', 'A', 'D', 'R', 'A', 'C', 'T'},
+	{'P', 'P', 'P', 'P', 'P', 'P', 'P', 'P'},
+	{' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '},
+	{' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '},
+	{' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '},
+	{' ', ' ', ' ', ' ', ' ', ' ', ' ', ' '},
+	{'p', 'p', 'p', 'p', 'p', 'p', 'p', 'p'},
+	{'t', 'c', 'a', 'd', 'r', 'a', 'c', 't'}};
+const char PIEZAS_INICIO[] = {'t', 'c', 'a', 'd', 'r', 'a', 'c', 't'}; // Información para repoblar tablero
+char piezas_capturadas[2][15] = {"", ""}; // Datos de piezas capturadas; 0 es para blancas, 1 para negras
+struct datos_casilla // Estrucutra para datos de pieza y coordenada
+{
+	char pieza;
+	int coord[2];
+};
+char entrada[3]; // Entrada de texto del usuario
+
+// FUNCIONES SECUNDARIAS
+void ImprimeTablero();
+char* ObtenCaracter(const char *caracter_entrada);
+void LeerEntrada(char ent[3], char texto[]);
+void ImprimeEstadoJuego(const int *jugador);
+
+void SequenciaEntradaMovimiento(int *jugador, int *mov_exitoso);
+struct datos_casilla DecifraMovEntrada();
+int VerificaCasilla(const int *jugador, const struct datos_casilla *mov_entrada, const char modo);
+char NumeroALetra(const int *numero);
+int LetraANumero(const char *letra);
+
+void MuevePieza(const struct datos_casilla *casilla_origen, const struct datos_casilla *casilla_destino, const int *jugador,int *mov_exitoso);
+int PuedeLlegar(const struct datos_casilla *casilla_origen, const struct datos_casilla *casilla_destino);
+int VerificaMovPeon(const struct datos_casilla *casilla_origen, const struct datos_casilla *casilla_destino);
+int VerificaMovRey(const struct datos_casilla *casilla_origen, const struct datos_casilla *casilla_destino);
+int VerificaMovRecto(const struct datos_casilla *casilla_origen, const struct datos_casilla *casilla_destino);
+int VerificaMovDiagonal(const struct datos_casilla *casilla_origen, const struct datos_casilla *casilla_destino);
+int VerificaMovCaballo(const struct datos_casilla *casilla_origen, const struct datos_casilla *casilla_destino);
+char ObtenPieza(const int *coord_0, const int *coord_1);
+
+int VerificaJaque(const int *jugador);
+struct datos_casilla ObtenCasillaRey(const int *jugador);
+
+void MostrarMenu(int *condicion, int *jugador);
+void ReiniciarJuego(int *jugador);
+void SecuenciaSalida(int *condicion, int *jugador);
+
+int main()
+{
+	int condicion_juego = 1;	// Estado del programa principal
+	int movimiento_exitoso = 0; // Condición para cambio de jugador
+	int jugador_actual = 1; 	// Indicador de turno; 1 es blancas, -1 es negras
+	printf("Bienvenido al juego del Ajedrez!\nINSTRUCCIONES:\n");
+	printf("\t1.- Para seleccionar una casilla escriba sus coordenadas de forma algebraica, p. ej. \"a2, d7, c5\"\n");
+	printf("\t2.- Debe de seleccionar la casilla con la pieza que quiera mover y despues la casilla donde la quiera mover\n");
+	printf("\t3.- Para entrar al menu de opciones escriba \"op\"\n");
+	while (condicion_juego)
+	{
+    	ImprimeTablero();
+    	ImprimeEstadoJuego(&jugador_actual);
+    	LeerEntrada(entrada, "Seleccione una casilla: ");
+
+    	if (strcmp(entrada, "op") == 0)
+    	{
+        	MostrarMenu(&condicion_juego, &jugador_actual);
+        	continue;
+    	}
+    	else
+        	SequenciaEntradaMovimiento(&jugador_actual, &movimiento_exitoso);
+
+    	system("cls");
+    	if (movimiento_exitoso)
+    	{
+        	jugador_actual *= -1;
+        	movimiento_exitoso = 0;
+    	}
+    	else
+        	printf("Entrada no valida!\n");
+	}
+}
+
+void ImprimeTablero()
+{
+	printf("  ");
+	for (int i = 0; i < TAMANO_TABLERO; i++) {
+    	printf("%c  ", NumeroALetra(&i));
+	}
+	printf("\n");
+    
+	for (int i = 0; i < TAMANO_TABLERO; i++)
+	{
+    	printf("%d ", i + 1);
+    	for (int j = 0; j < TAMANO_TABLERO; j++)
+    	{
+        	if (tablero[i][j] != ' ')
+            	printf("%s ", ObtenCaracter(&tablero[i][j]));
+        	else
+        	{
+            	if ((i + j) % 2 == 0)
+                	printf(".. ");
+            	else
+                	printf("   ");
+        	}
+    	}
+    	printf("\n");
+	}
+}
+
+char* ObtenCaracter(const char *caracter_entrada) // Ojito con esta función...
+{
+	switch (tolower(*caracter_entrada))
+	{
+	case 'r':
+    	if (islower(*caracter_entrada))
+    	{
+        	return "nR";
+    	}
+    	else
+        	return "bR";
+
+	case 'd':
+    	if (islower(*caracter_entrada))
+    	{
+        	return "nD";
+    	}
+    	else
+        	return "bD";
+
+	case 'a':
+    	if (islower(*caracter_entrada))
+    	{
+        	return "nA";
+    	}
+    	else
+        	return "bA";
+
+	case 'c':
+    	if (islower(*caracter_entrada))
+    	{
+        	return "nC";
+    	}
+    	else
+        	return "bC";
+
+	case 't':
+    	if (islower(*caracter_entrada))
+    	{
+        	return "nT";
+    	}
+    	else
+        	return "bT";
+
+	case 'p':
+    	if (islower(*caracter_entrada))
+    	{
+        	return "np";
+    	}
+    	else
+        	return "bp";
+    
+	default:
+    	return "?";
+	}
+}
+
+void LeerEntrada(char ent[3], char mensaje[])
+{
+	printf("%s", mensaje);
+	scanf("%2s", ent);
+
+	// Elimina caracteres sobrantes de la lectura
+	int c;
+	while ((c = getchar()) != '\n' && c != EOF);
+
+	// Normaliza el texto introducido a minúsculas
+	for (int i = 0; ent[i] != '\0'; i++)
+	{
+    	ent[i] = tolower((unsigned char)ent[i]);
+	}
+}
+
+void ImprimeEstadoJuego(const int *jugador)
+{
+	printf("CAPTURAS BLANCAS: ");
+	for (int i = 0; i < 15; i++)
+	{
+    	printf("%c ", piezas_capturadas[0][i]);
+	}
+	printf("\nCAPTURAS NEGRAS: ");
+	for (int i = 0; i < 15; i++)
+	{
+    	printf("%c ", piezas_capturadas[1][i]);
+	}
+	printf("\n");
+	if (*jugador == 1)
+	{
+    	printf("\tBLANCAS\n");
+	}
+	else
+    	printf("\tNEGRAS\n");
+}
+
+void SequenciaEntradaMovimiento(int *jugador, int *mov_exitoso)
+{
+	struct datos_casilla mov_entrada, mov_salida; // Datos de coordenada y pieza en la casilla
+	int seleccion_valida; // Condición para la validez de la entrada
+
+	// PRIMER REGISTRO: Casilla de origen
+	mov_entrada = DecifraMovEntrada();
+	seleccion_valida = VerificaCasilla(jugador, &mov_entrada, 'o');
+	if (!seleccion_valida) // Retorno temprano en caso de que la selección del ORIGEN fuera invalida
+	{
+    	return;
+	}
+	else // DEBUGGING
+	{
+    	printf("Casilla de origen: %c%d\n", NumeroALetra(&mov_entrada.coord[1]), mov_entrada.coord[0] + 1);
+    	printf("Pieza: %c\n", mov_entrada.pieza);
+	}
+    
+	// SEGUNDO REGISTRO: Casilla de destino
+	LeerEntrada(entrada, "Seleccione la casilla destino: ");
+	mov_salida = DecifraMovEntrada();
+	seleccion_valida = VerificaCasilla(jugador, &mov_salida, 'd');
+	if (!seleccion_valida) // Retorno temprano en caso de que la selección del DESTINO fuera invalida
+	{
+    	return;
+	}
+	else // DEBUGGING
+	{
+    	printf("Casilla de destino: %c%d\n", NumeroALetra(&mov_salida.coord[1]), mov_salida.coord[0] + 1);
+    	printf("Pieza: %c\n", mov_salida.pieza);
+	}
+    
+	// En caso de haber pasado ambos filtros pre-eliminares, llama y pasa los datos de movimiento al siguiente paso
+	MuevePieza(&mov_entrada, &mov_salida, jugador, mov_exitoso);
+}
+
+struct datos_casilla DecifraMovEntrada()
+{
+	struct datos_casilla datos_mov; // Estructura a construir para la salida
+
+	// Verifica que los tipos de entrada sean válidos
+	if (!isalpha(entrada[0]) || !isdigit(entrada[1]))
+	{
+    	// En caso que cualquiera de los dos no sean el tipo correcto entonces genera valores invalidos
+    	entrada[0] = 'x';
+    	entrada[1] = '0';
+	}
+
+	/*  Asigna los componentes HORIZONTALES y VERTICALES
+    	de la coordendada, EMPIEZAN DESDE CERO LOS DOS*/
+	datos_mov.coord[0] = atoi(&entrada[1]) - 1;
+	datos_mov.coord[1] = LetraANumero(&entrada[0]);
+
+	// Busca y asigna la pieza en el tablero
+	datos_mov.pieza = ObtenPieza(&datos_mov.coord[0], &datos_mov.coord[1]);
+
+	return datos_mov;
+}
+
+int VerificaCasilla(const int *jugador, const struct datos_casilla *mov_entrada, const char modo)
+{
+	/*  En base al jugador introducido, verificar si la casilla seleccionada es pertinente, es decir...
+    	SI se selecciona para casilla de origen, debe de existir una pieza del jugador en cuestion: modo 'o' de origen
+    	Por otro lado, SI se selecciona casilla de destino, esta debe contener ficha rival o estar vacía: modo 'd' de destino*/
+	switch (*jugador)
+	{
+	case 1: // Para fichas BLANCAS se usan MAYÚSCULAS
+    	if (isupper(mov_entrada->pieza) && mov_entrada->pieza != 'x' && modo == 'o')
+    	{
+        	return 1;
+    	}
+    	else if ((islower(mov_entrada->pieza) || mov_entrada->pieza == ' ') && mov_entrada->pieza != 'x' && modo == 'd')
+    	{
+        	return 1;
+    	}
+    	else
+        	return 0;
+   	 
+	case -1: // Para fichas NEGRAS se usan MINÚSCULAS
+    	if (islower(mov_entrada->pieza) && mov_entrada->pieza != 'x' && modo == 'o')
+    	{
+        	return 1;
+    	}
+    	else if ((isupper(mov_entrada->pieza) || mov_entrada->pieza == ' ') && mov_entrada->pieza != 'x' && modo == 'd')
+    	{
+        	return 1;
+    	}
+    	else
+        	return 0;
+   	 
+	default:
+    	return 0;
+	}
+}
+
+char NumeroALetra(const int *numero)
+{
+	switch (*numero)
+	{
+	case 0:
+    	return 'A';
+	case 1:
+    	return 'B';
+	case 2:
+    	return 'C';
+	case 3:
+    	return 'D';
+	case 4:
+    	return 'E';
+	case 5:
+    	return 'F';
+	case 6:
+    	return 'G';
+	case 7:
+    	return 'H';
+
+	default:
+    	return 'X';
+	}
+}
+
+int LetraANumero(const char *letra)
+{
+	switch (*letra)
+	{
+	case 'a':
+    	return 0;
+	case 'b':
+    	return 1;
+	case 'c':
+    	return 2;
+	case 'd':
+    	return 3;
+	case 'e':
+    	return 4;
+	case 'f':
+    	return 5;
+	case 'g':
+    	return 6;
+	case 'h':
+    	return 7;
+
+	default:
+    	return -1;
+	}
+}
+
+void MuevePieza(const struct datos_casilla *casilla_origen, const struct datos_casilla *casilla_destino, const int *jugador,int *mov_exitoso)
+{
+	if (PuedeLlegar(casilla_origen, casilla_destino)) // Comprueba que se pueda llegar a la casilla destino según la pieza
+	{
+    	tablero[casilla_destino->coord[0]][casilla_destino->coord[1]] = casilla_origen->pieza;
+    	char buffer = casilla_destino->pieza;
+    	tablero[casilla_origen->coord[0]][casilla_origen->coord[1]] = ' ';
+
+    	if (VerificaJaque(jugador)) // En caso que el jugador ACTUAL SI este en jaque, deshacer los movimientos
+    	{
+        	tablero[casilla_destino->coord[0]][casilla_destino->coord[1]] = casilla_destino->pieza;
+        	tablero[casilla_origen->coord[0]][casilla_origen->coord[1]] = casilla_origen->pieza;
+        	return;
+    	}
+   	 
+    	*mov_exitoso = 1; // De haber pasado todos los filtros, consolida el movimiento
+    	if (*jugador == 1)
+    	{
+        	int indice = (int)strlen(piezas_capturadas[0]);
+        	piezas_capturadas[0][indice] = buffer;
+        	piezas_capturadas[0][indice + 1] = '\0';
+    	}
+    	else
+    	{
+        	int indice = (int)strlen(piezas_capturadas[1]);
+        	piezas_capturadas[1][indice] = buffer;
+        	piezas_capturadas[1][indice + 1] = '\0';
+    	}
+	}
+}
+
+int PuedeLlegar(const struct datos_casilla *casilla_origen, const struct datos_casilla *casilla_destino)
+{
+	switch (tolower(casilla_origen->pieza)) // Verifica las condiciones especificas de movimiento para cada pieza
+	{
+	case 'p': // Caso para PEON
+    	if (VerificaMovPeon(casilla_origen, casilla_destino))
+    	{
+        	return 1;
+    	}
+    	else
+        	return 0;
+	case 't': // Caso para TORRE
+    	if (VerificaMovRecto(casilla_origen, casilla_destino))
+    	{
+        	return 1;
+    	}
+    	else
+        	return 0;
+	case 'c': // Caso para CABALLO
+    	if (VerificaMovCaballo(casilla_origen, casilla_destino))
+    	{
+        	return 1;
+    	}
+    	else
+        	return 0;
+	case 'a': // Caso para ALFÍL
+    	if (VerificaMovDiagonal(casilla_origen, casilla_destino))
+    	{
+        	return 1;
+    	}
+    	else
+        	return 0;
+	case 'd': // Caso para DAMA
+    	if (VerificaMovRecto(casilla_origen, casilla_destino) || VerificaMovDiagonal(casilla_origen, casilla_destino))
+    	{
+        	return 1;
+    	}
+    	else
+        	return 0;
+	case 'r': // Caso para REY
+    	if (VerificaMovRey(casilla_origen, casilla_destino))
+    	{
+        	return 1;
+    	}
+    	else
+        	return 0;
+    
+	default:
+    	return 0;
+	}
+}
+
+int VerificaMovPeon(const struct datos_casilla *casilla_origen, const struct datos_casilla *casilla_destino) {
+	int direccion, fila_inicio;
+	int delta_vertical = casilla_destino->coord[0] - casilla_origen->coord[0];
+	int delta_horizontal = casilla_destino->coord[1] - casilla_origen->coord[1];
+
+	if (isupper(casilla_origen->pieza)) // Dirección y fila inicial BLANCAS
+	{
+    	direccion = 1;
+    	fila_inicio = 1;
+	}
+	else // Dirección y fila inicial NEGRAS
+	{
+    	direccion = -1;
+    	fila_inicio = 6;
+	}
+
+	if (direccion * delta_vertical > 0)  // Verificación de avance en dirección correcta
+	{
+    	if (abs(delta_vertical) == 1 && delta_horizontal == 0 && casilla_destino->pieza == ' ') // Condición de paso simple
+    	{
+        	return 1;
+    	}
+    	else if (casilla_origen->coord[0] == fila_inicio && abs(delta_vertical) == 2 && delta_horizontal == 0 && casilla_destino->pieza == ' ') // Condición de doble paso desde la fila inicial
+    	{
+        	return 1;
+    	}
+    	else if (abs(delta_vertical) == 1 && abs(delta_horizontal) == 1 && casilla_destino->pieza != ' ') // Condición de captura
+    	{
+        	return 1;
+    	}
+	}
+	return 0; // Retorno por defecto
+}
+
+int VerificaMovRey(const struct datos_casilla *casilla_origen, const struct datos_casilla *casilla_destino)
+{
+	if (abs(casilla_destino->coord[0] - casilla_origen->coord[0]) <= 1 && abs(casilla_destino->coord[1] - casilla_origen->coord[1]) <= 1) // Condición de movimiento simple
+	{
+    	return 1;
+	}
+	return 0; // Retorno por defecto
+}
+
+int VerificaMovRecto(const struct datos_casilla *casilla_origen, const struct datos_casilla *casilla_destino)
+{
+	if (casilla_origen->coord[0] != casilla_destino->coord[0] && casilla_origen->coord[1] != casilla_destino->coord[1])
+	{
+    	return 0; // Retorno temprano en caso que el destino NO sea posible de llegar
+	}
+	int direccion = 1;
+	int casilla_actual[2];
+	// EJE VERTICAL
+	for (int i = 0; i < 2; i++)
+	{
+    	direccion *= -1;
+    	casilla_actual[0] = casilla_origen->coord[0]; // Coordenada HORIZONTAL de referencia
+    	casilla_actual[1] = casilla_origen->coord[1]; // Coordenada VERTICAL de referencia
+    	do {
+        	casilla_actual[0] += direccion;
+        	if (casilla_actual[0] == casilla_destino->coord[0] && casilla_actual[1] == casilla_destino->coord[1])
+        	{
+            	return 1; // Regresa 1 en caso de llegar a la casilla destino
+        	}
+        	else if (ObtenPieza(&casilla_actual[0], &casilla_actual[1]) != ' ')
+        	{
+            	break; // Sal del ciclo actuál en caso de topar con cualquier ficha diferente a la buscada
+        	}
+    	} while (casilla_actual[0] >= 0 && casilla_actual[0] < TAMANO_TABLERO); // Repite la operación anterior hasta salirse del tablero
+	}
+	// EJE HORIZONTAL
+	for (int i = 0; i < 2; i++)
+	{
+    	direccion *= -1;
+    	casilla_actual[0] = casilla_origen->coord[0]; // Coordenada VERTICAL de referencia
+    	casilla_actual[1] = casilla_origen->coord[1]; // Coordenada HORIZONTAL de referencia
+    	do {
+        	casilla_actual[1] += direccion;
+        	if (casilla_actual[0] == casilla_destino->coord[0] && casilla_actual[1] == casilla_destino->coord[1])
+        	{
+            	return 1; // Regresa 1 en caso de llegar a la casilla destino
+        	}
+        	else if (ObtenPieza(&casilla_actual[0], &casilla_actual[1]) != ' ')
+        	{
+            	break; // Sal del ciclo actuál en caso de topar con cualquier ficha diferente a la buscada
+        	}
+    	} while (casilla_actual[1] >= 0 && casilla_actual[1] < TAMANO_TABLERO); // Repite la operación anterior hasta salirse del tablero
+	}
+	return 0;
+}
+
+int VerificaMovDiagonal(const struct datos_casilla *casilla_origen, const struct datos_casilla *casilla_destino)
+{
+	if (casilla_origen->coord[0] == casilla_destino->coord[0] || casilla_origen->coord[1] == casilla_destino->coord[1])
+	{
+    	return 0; // Retorno temprano en caso que el destino NO sea posible de llegar
+	}
+	int direccion = 1;
+	int casilla_actual[2];
+	// SEMIEJES DERECHOS
+	for (int i = 0; i < 2; i++)
+	{
+    	direccion *= -1;
+    	casilla_actual[0] = casilla_origen->coord[0]; // Coordenada HORIZONTAL de referencia
+    	casilla_actual[1] = casilla_origen->coord[1]; // Coordenada VERTICAL de referencia
+    	do
+    	{
+        	casilla_actual[0] ++;
+        	casilla_actual[1] += direccion;
+        	if (casilla_actual[0] == casilla_destino->coord[0] && casilla_actual[1] == casilla_destino->coord[1])
+        	{
+            	return 1; // Regresa 1 en caso de llegar a la casilla destino
+        	}
+        	else if (ObtenPieza(&casilla_actual[0], &casilla_actual[1]) != ' ')
+        	{
+            	break; // Sal del ciclo actuál en caso de topar con cualquier ficha diferente a la buscada
+        	}
+    	} while (casilla_actual[0] >= 0 && casilla_actual[0] < TAMANO_TABLERO); // Repite la operación anterior hasta salirse del tablero
+	}
+	// SEMIEJES IZQUIERDOS
+	for (int i = 0; i < 2; i++)
+	{
+    	direccion *= -1;
+    	casilla_actual[0] = casilla_origen->coord[0]; // Coordenada HORIZONTAL de referencia
+    	casilla_actual[1] = casilla_origen->coord[1]; // Coordenada VERTICAL de referencia
+    	do
+    	{
+        	casilla_actual[0] --;
+        	casilla_actual[1] += direccion;
+       	if (casilla_actual[0] == casilla_destino->coord[0] && casilla_actual[1] == casilla_destino->coord[1])
+        	{
+            	return 1; // Regresa 1 en caso de llegar a la casilla destino
+        	}
+        	else if (ObtenPieza(&casilla_actual[0], &casilla_actual[1]) != ' ')
+        	{
+            	break; // Sal del ciclo actuál en caso de topar con cualquier ficha diferente a la buscada
+        	}
+    	} while (casilla_actual[0] >= 0 && casilla_actual[0] < TAMANO_TABLERO); // Repite la operación anterior hasta salirse del tablero
+	}
+
+	return 0;
+}
+
+int VerificaMovCaballo(const struct datos_casilla *casilla_origen, const struct datos_casilla *casilla_destino)
+{
+	if (casilla_origen->coord[0] == casilla_destino->coord[0] || casilla_origen->coord[1] == casilla_destino->coord[1])
+	{
+    	return 0; // Retorno temprano en caso que el destino NO sea posible de llegar
+	}    
+	int direccion[] = {1, 1}; // Signo de la dirección a revisar; + es arriba y derecha, - es abajo e izquierda
+	int casilla_actual[2]; // Referencia para ser construida dentro de la función
+	// Verificación de laterales VERTICALES
+	for (int i = 0; i < 2; i++)
+	{
+    	for (int j = 0; j < 2; j++)
+    	{
+        	casilla_actual[0] = casilla_origen->coord[0] + (direccion[1] * 2);
+        	casilla_actual[1] = casilla_origen->coord[1] + direccion[0];
+        	if (casilla_actual[1] == casilla_destino->coord[1] && casilla_actual[0] == casilla_destino->coord[0])
+        	{
+            	return 1; // En caso que la casilla consultada sea igual al destino, regresar 1
+        	}
+        	direccion[0] *= -1;
+    	}
+    	direccion[1] *= -1;
+	}
+	// Verificación de laterales HORIZONTALES
+	for (int i = 0; i < 2; i++)
+	{
+    	for (int j = 0; j < 2; j++)
+    	{
+        	casilla_actual[0] = casilla_origen->coord[0] + direccion[0];
+        	casilla_actual[1] = casilla_origen->coord[1] + (direccion[1] * 2);
+        	if (casilla_actual[1] == casilla_destino->coord[1] && casilla_actual[0] == casilla_destino->coord[0])
+        	{
+            	return 1; // En caso que la casilla consultada sea igual al destino, regresar 1
+        	}
+        	direccion[0] *= -1;
+    	}
+    	direccion[1] *= -1;
+	}
+
+	return 0; // Regresa 0 en caso de haber pasado por las 8 opciones y no haber encontrado la coordenada
+}
+
+char ObtenPieza(const int *coord_0, const int *coord_1)
+{
+	if (*coord_0 < 0 || *coord_0 >= TAMANO_TABLERO || *coord_1 < 0 || *coord_1 >= TAMANO_TABLERO)
+	{
+    	return 'x'; // En caso que la coordenada a buscar se salga del rango del tablero, regresa pieza invalida
+	}
+	else
+    	return tablero[*coord_0][*coord_1]; // De otro modo, regresa la pieza en la coordenada
+}
+
+int VerificaJaque(const int *jugador)
+{
+	struct datos_casilla casilla_actual; // Datos de la casilla ORIGEN
+	struct datos_casilla casilla_rey = ObtenCasillaRey(jugador); // Datos de la casilla DESTINO
+	int piezas_restantes = 16;
+	if (*jugador == 1) // Filtra cuántas piezas deben del contrincante deben de existir
+	{
+    	piezas_restantes -= (int)strlen(piezas_capturadas[1]);
+	}
+	else // Filtra cuántas piezas deben del contrincante deben de existir
+    	piezas_restantes -= (int)strlen(piezas_capturadas[0]);
+
+	for (int i = 0; i < TAMANO_TABLERO; i++)
+	{
+    	for (int j = 0; j < TAMANO_TABLERO; j++)
+    	{
+        	casilla_actual.pieza = tablero[i][j]; // Construye una estructura de casilla para cada una de las casillas en el tablero
+        	casilla_actual.coord[0] = i;
+        	casilla_actual.coord[1] = j;
+        	int oponente = *jugador * -1;
+        	if (VerificaCasilla(&oponente, &casilla_actual, 'o') && piezas_restantes > 0) // Verifica que sea compatible la ficha oponente y queden fichas para buscar
+        	{
+            	piezas_restantes--;
+            	if (PuedeLlegar(&casilla_actual, &casilla_rey)) // Verifica que la pieza en cuestion pueda llegar a la casilla del rey
+            	{
+                	printf("Entras en jaque!\n");
+                	return 1; // Regresa 1 en caso que encontrar AL MENOS una ficha que amenaze al rey
+            	}
+        	}
+    	}
+	}
+	return 0; // Retorno por defecto
+}
+
+struct datos_casilla ObtenCasillaRey(const int *jugador)
+{
+	struct datos_casilla casilla_salida;
+	switch (*jugador)
+	{
+	case 1: // Caso para rey BLANCO
+    	for (int i = 0; i < TAMANO_TABLERO; i++)
+    	{
+        	for (int j = 0; j < TAMANO_TABLERO; j++)
+        	{
+            	if (tablero[i][j] == 'R')
+            	{
+                	casilla_salida.pieza = tablero[i][j];
+                	casilla_salida.coord[0] = i;
+                	casilla_salida.coord[1] = j;
+                	return casilla_salida; // Regresa los datos de la casilla encontrada
+            	}
+        	}
+    	}
+    	break;
+	case -1: // Caso para rey NEGRO
+    	for (int i = 0; i < TAMANO_TABLERO; i++)
+    	{
+        	for (int j = 0; j < TAMANO_TABLERO; j++)
+        	{
+            	if (tablero[i][j] == 'r')
+            	{
+                	casilla_salida.pieza = tablero[i][j];
+                	casilla_salida.coord[0] = i;
+                	casilla_salida.coord[1] = j;
+                	return casilla_salida; // Regresa los datos de la casilla encontrada
+            	}
+        	}
+    	}
+    	break;
+    
+	default:
+    	break;
+	}
+
+	casilla_salida.pieza = 'x';
+	casilla_salida.coord[0] = 0;
+	casilla_salida.coord[1] = 0;
+	return casilla_salida; // Retorno por defecto en caso que el rey no hubiera sido encontrado (por anlguna EXTRAÑA razón...)
+}
+
+void MostrarMenu(int *condicion, int *jugador)
+{
+	do
+	{
+    	system("cls");
+    	printf("MENU DE OPCIONES\n");
+    	printf("\t\"re\" - Reiniciar el juego\n");
+    	printf("\t\"ab\" - Salir del juego\n");
+    	printf("\t\"sa\" - Salir el menu\n");
+    	LeerEntrada(entrada, "Escoja una opción: ");
+
+    	if (strcmp(entrada, "re") == 0)
+    	{
+        	ReiniciarJuego(jugador);
+    	}
+    	else if (strcmp(entrada, "ab") == 0)
+    	{
+        	SecuenciaSalida(condicion, jugador);
+    	}
+	} while (!strcmp(entrada, "sa") == 0);
+
+}
+
+void ReiniciarJuego(int *jugador)
+{
+	LeerEntrada(entrada, "Esta seguro que desea reiniciar el juego? (si/no): ");
+	if (strcmp(entrada, "si") == 0)
+	{
+    	if (*jugador == 1)
+    	{
+        	printf("'Victoria para NEGRAS por rendición!\n");
+    	}
+    	else
+        	printf("'Victoria para BLANCAS por rendición!\n");
+   	 
+    	*jugador = 1; // Asigna al jugador actual como BLANCAS
+    	for (int i = 0; i < TAMANO_TABLERO; i++) // Asignas la PRIMERA fila BLANCA
+    	{
+        	tablero[0][i] = toupper(PIEZAS_INICIO[i]);
+    	}
+    	for (int i = 0; i < TAMANO_TABLERO; i++) // Asignas la fila de PEONES BLANCOS
+    	{
+        	tablero[1][i] = 'P';
+    	}
+    	for (int i = 2; i < 6; i++) // Limpia las cassillas VACIAS de enmedio
+    	{
+        	for (int j = 0; j < TAMANO_TABLERO; j++)
+        	{
+            	tablero[i][j] = ' ';
+        	}
+    	}
+    	for (int i = 0; i < TAMANO_TABLERO; i++) // Asignas la fila de PEONES NEGROS
+    	{
+        	tablero[6][i] = 'p';
+    	}
+    	for (int i = 0; i < TAMANO_TABLERO; i++) // Asignas la PRIMERA fila NEGRA
+    	{
+        	tablero[7][i] = PIEZAS_INICIO[i];
+    	}
+    	memset(piezas_capturadas, '\0', sizeof(piezas_capturadas)); // Limpia los datos de piezas capturadas
+	}
+	strcpy(entrada, "sa"); // Cambia la entrada a "sa" para salir del menu anterior directamente
+}
+
+void SecuenciaSalida(int *condicion, int *jugador)
+{
+	LeerEntrada(entrada, "Esta seguro que desea salir? (si/no): ");
+	if (strcmp(entrada, "si") == 0)
+	{
+    	if (*jugador == 1)
+    	{
+        	printf("Victoria para NEGRAS!\n");
+    	}
+    	else if (*jugador == -1)
+        	printf("Victoria para BLANCAS!\n");
+    	*condicion = 0; // Desactiva el "switch" de juego
+    	strcpy(entrada, "sa"); // Cambia la entrada a "sa" para salir del menu anterior directamente
+	}
+}
+
